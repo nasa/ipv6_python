@@ -61,6 +61,9 @@ if __name__ == '__main__':
   parser_protocol.add_argument("-t", "--tcp", action="store_false", dest="udp", help="Communicate over TCP instead of UDP")
   parser.add_argument("-4", "--ipv4", action="store_true", dest="ipv4", default=False, help="Send IPv4 traffic instead of IPv6")
   parser.add_argument("-T", "--timestamp", action="store_true", dest="timestamp", default=False, help="Embed a timestamp in each message")
+  parser.add_argument("--nagle", action="store_true", dest="nagle", default=False, help="Enable Nagle (Turned off by default)")
+  parser.add_argument("-M", "--mss", action="store", type=int, dest="mss", default=None, help="Set the Maximum MSS for the connection")
+  parser.add_argument("--sndbuf", action="store", type=int, dest="sndbuf", default=None, help="Set the Send Buffer of the TCP connection")
   parser.add_argument("-b", "--blind", action="store_true", dest="blind", default=False, 
                     help="Send 'Blindly'.  For UDP, ignore ICMP port unreachable messages. Caution! This may cause unwanted return traffic.")
   parser.add_argument("-c", "--count",
@@ -340,9 +343,21 @@ if __name__ == '__main__':
   else:
     logging.info('TCP: Connection Established.')
 
-  # Socket Options - Set TCP_NODELAY to disable Nagle
+  # TCP Socket Options
   if (not options.udp):
-    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    if (not options.nagle):
+        # Set TCP_NODELAY unless told otherwise (disables Nagle)
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    if (options.mss):
+        # Set the maximum MSS and notes the kernel's response
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG, options.mss)
+        maxseg_actual_size = sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG)
+        logging.info("Requesting {} bytes for MSS. {} bytes assigned by the kernel".format(options.mss,maxseg_actual_size))
+    if (options.sndbuf):
+        # Set the requested sender buffer and notes the kernel's response
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, options.sndbuf)
+        sndbuf_actual_size = sock.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF)
+        logging.info("Requesting {} bytes for send buffer. {} bytes assigned by the kernel".format(options.sndbuf,sndbuf_actual_size))
 
   # IPv6 configs only
   if (not options.ipv4):
